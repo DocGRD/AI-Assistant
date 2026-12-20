@@ -43,6 +43,7 @@ class VaultWatcher:
         self._reindex_cap      = int(config.get("watcher_reindex_cap", 40))
         self._reindex_throttle = float(config.get("watcher_reindex_throttle", 0.05))
         self._reindexed_this_pass = 0
+        self._process_requests = bool(config.get("watcher_process_requests", True))
 
         if not self._vault.exists():
             raise ValueError(f"Vault path does not exist: {self._vault_path}")
@@ -135,6 +136,9 @@ class VaultWatcher:
                         time.sleep(self._reindex_throttle)   # yield so the event loop stays responsive
                 except Exception as exc:
                     logger.debug(f"[VaultWatcher] RAG index of {rel_path} failed: {exc}")
+
+            if not self._process_requests:
+                return
 
             if status == "pending":
                 request = fm_dict.get("assistant-request", "").strip().strip('"')
