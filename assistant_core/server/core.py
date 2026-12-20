@@ -1936,4 +1936,12 @@ class AssistantServer:
             ]
             return HistoryResponse(messages=visible, count=len(visible))
 
+        # REM-70 (Dec 18, 2026) - POST /tools/ocr: single-step OCR, no agent loop.
+        from assistant_core.server.tools_ocr import register_tools_ocr
+        register_tools_ocr(app, self)
+
+        # REM-72 (Dec 18, 2026) - POST /tools/summarize: local-model summary, no agent loop.
+        from assistant_core.server.tools_summarize import register_tools_summarize
+        register_tools_summarize(app, self)
+
         return app
