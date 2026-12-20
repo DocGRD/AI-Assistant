@@ -1118,14 +1118,14 @@ export class ChatView extends ItemView {
     }
 
     private pollVaultResponse(notePath: string, waitMsg: HTMLElement): void {
-        const MAX_MS   = 5 * 60 * 1000;
+        const MAX_MS   = 15 * 60 * 1000;
         const INTERVAL = 3000;
         const start    = Date.now();
 
         const poll = async () => {
             if (Date.now() - start > MAX_MS) {
                 waitMsg.remove();
-                await this.appendErrorMessage("No response after 5 minutes. Is the watcher running?");
+                await this.appendErrorMessage("No response after 15 minutes. Is the watcher running?");
                 this.focusInput();    // BUG-005
                 return;
             }
