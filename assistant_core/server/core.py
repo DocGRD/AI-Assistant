@@ -1944,4 +1944,16 @@ class AssistantServer:
         from assistant_core.server.tools_summarize import register_tools_summarize
         register_tools_summarize(app, self)
 
+        # POST /tools/transcribe: local faster-whisper audio transcription, no agent loop.
+        from assistant_core.server.tools_transcribe import register_tools_transcribe
+        register_tools_transcribe(app, self)
+
+        # POST /tools/ingest: single-step document ingestion + RAG index, no agent loop.
+        from assistant_core.server.tools_ingest import register_tools_ingest
+        register_tools_ingest(app, self)
+
+        # POST/GET /tools/search: local hybrid/vector/structured vault search, no agent loop.
+        from assistant_core.server.tools_search import register_tools_search
+        register_tools_search(app, self)
+
         return app
