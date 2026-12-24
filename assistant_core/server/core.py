@@ -657,6 +657,53 @@ class AssistantServer:
                 return HandoffResponse(status="ok", reply=_arith, provider_used="system",
                                        actual_provider="system", timestamp=ts)
 
+            # Free-model triage (Loremaster sidebar, Dec 24 2026): simple questions are
+            # answered in 1-3 s by free API models (Groq first; NVIDIA/Gemini fallback for
+            # non-private only). Everything else returns status "remy_escalated" and the
+            # plugin hands it to Remy via the AI/Chat note + webhook path. An explicit
+            # provider choice in the sidebar header bypasses triage.
+            if not req.provider_override:
+                try:
+                    from assistant_core import triage as _triage
+                    if _triage.enabled(self._config):
+                        _t_private = _triage.is_private_request(
+                            req.private, req.active_note_path, req.mentions, self._note_is_private)
+                        _t_ctx = ""
+                        if isinstance(req.selection, dict) and req.selection.get("text"):
+                            _t_ctx = str(req.selection.get("text"))
+                        with self._history_lock:
+                            _t_hist = [{"role": getattr(m, "role", ""), "content": getattr(m, "content", "") or ""}
+                                       for m in self._history[-8:]]
+                        import asyncio as _asyncio
+                        _t = await _asyncio.to_thread(
+                            _triage.triage, req.message, context=_t_ctx, history=_t_hist,
+                            private=_t_private, edit=bool(req.edit), vault_qa=bool(req.vault_qa),
+                            has_selection=bool(_t_ctx), config=self._config)
+                        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                        if _t["route"] == "free":
+                            try:
+                                from assistant_core.providers.base_provider import Message as _Msg
+                                with self._history_lock:
+                                    self._history.append(_Msg(role="user", content=req.message))
+                                    self._history.append(_Msg(role="assistant", content=_t["reply"]))
+                            except Exception:
+                                pass
+                            return HandoffResponse(
+                                status="ok", reply=_t["reply"], provider_used=_t["provider"],
+                                actual_provider=_t["provider"], timestamp=ts,
+                                free_triage=True, provider=_t["provider"], reason=_t["reason"])
+                        return HandoffResponse(
+                            status="remy_escalated", reply="Sent to Remy.", provider_used="remy",
+                            actual_provider="remy", timestamp=ts, free_triage=False,
+                            reason=_t["reason"])
+                except Exception as _exc:
+                    logger.warning(f"[Triage] failed ({_exc.__class__.__name__}: {_exc}); escalating to Remy")
+                    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    return HandoffResponse(
+                        status="remy_escalated", reply="Sent to Remy.", provider_used="remy",
+                        actual_provider="remy", timestamp=ts, free_triage=False,
+                        reason="triage error")
+
             # Explicit `vault:` command → run the tool directly (like the terminal),
             # NOT through the agent loop. Stops the plugin sending e.g. `vault:research`
             # to the LLM, which then "kept working" instead of just returning the result.

@@ -1444,3 +1444,9 @@ sup.lm-comm-sup { margin-left: 1px; }
 
 /* Hovercard note line — e.g. "shown from WEB, not in this translation" / verse text unavailable. */
 .loremaster-bible-hovercard-note { color: var(--text-muted); font-style: italic; font-size: 12px; margin-top: 2px; }
+
+/* Loremaster 1.10.74 — compact free-model footer (one small line, wraps on narrow screens) */
+.ai-assistant-free-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; margin-top: 4px; font-size: 11px; color: var(--text-faint); line-height: 1.3; }
+.ai-assistant-free-footer .ai-assistant-ask-remy { background: none; border: none; box-shadow: none; padding: 0 2px; height: auto; min-height: 0; font-size: 11px; color: var(--text-muted); text-decoration: underline; cursor: pointer; }
+.ai-assistant-free-footer .ai-assistant-ask-remy:hover { color: var(--text-normal); }
+.ai-assistant-free-footer .ai-assistant-ask-remy[disabled] { text-decoration: none; cursor: default; opacity: 0.7; }

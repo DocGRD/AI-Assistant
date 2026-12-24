@@ -47,6 +47,9 @@ if _fastapi_available:
         proposal:            dict | None = None  # M9 — EditProposal when status=ok and edit was requested
         sources:             list[str]  = []   # M11 — Vault QA source notes (path#heading)
         source_kinds:        list[str]  = []   # M16 — "vector"|"graph" per source (aligned with sources)
+        free_triage:         bool = False      # sidebar triage: answered by a free model
+        provider:            str | None = None # sidebar triage: which free provider answered
+        reason:              str | None = None # sidebar triage: routing reason
 
     class CommandsSyncRequest(BaseModel):        # M41 — plugin pushes the palette catalog
         commands: list[dict] = []                # [{id, name, source}]

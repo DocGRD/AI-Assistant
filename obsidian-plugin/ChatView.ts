@@ -343,7 +343,7 @@ interface CommandRunProposal {
 // "auto" means smart routing (no override).
 
 interface HandoffResponse {
-    status:               "ok" | "handoff_required" | "edit_handoff_required";
+    status:               "ok" | "handoff_required" | "edit_handoff_required" | "remy_escalated";
     reply:                string;
     provider_used:        string;
     actual_provider:      string;
@@ -353,6 +353,9 @@ interface HandoffResponse {
     proposal?:            EditProposal | RestructureProposal | CommandRunProposal;  // M9 / M29 / M41
     sources?:             string[];       // M11 — Vault QA source notes
     source_kinds?:        string[];       // M16 — "vector"|"graph" per source
+    free_triage?:         boolean;        // 1.10.74 - answered by a free model
+    provider?:            string;         // 1.10.74 - which free model answered
+    reason?:              string;         // 1.10.74 - triage routing reason
 }
 
 interface StatusResponse {
@@ -981,7 +984,16 @@ export class ChatView extends ItemView {
                 return;
             }
 
-            await this.appendMessage("assistant", data.reply);
+            // Free-model triage (1.10.74): the service says this needs Remy → vault path.
+            if (data.status === "remy_escalated") {
+                this.statusEl.setText("Sent to Remy…");
+                this.statusEl.className = "ai-assistant-status ai-assistant-status-online";
+                await this.sendViaVault(text);
+                return;
+            }
+
+            const replyEl = await this.appendMessage("assistant", data.reply);
+            if (data.free_triage) this.addFreeFooter(replyEl, data.provider ?? data.actual_provider, text);
             if (data.sources && data.sources.length) this.renderSources(data.sources, data.source_kinds);
             const provider = data.actual_provider ?? data.provider_used;
             this.statusEl.setText(`✓ ${provider.toUpperCase()} — ${data.timestamp}`);
@@ -1075,6 +1087,24 @@ export class ChatView extends ItemView {
     // ------------------------------------------------------------------
     // Vault-file send
     // ------------------------------------------------------------------
+    /** 1.10.74 — compact "Answered by <provider> · Ask Remy" line under a free-model reply. */
+    private addFreeFooter(msgEl: HTMLElement, provider: string | undefined, text: string): void {
+        const labels: Record<string, string> = { groq: "Groq", nvidia: "NVIDIA", gemini: "Gemini" };
+        const key = String(provider ?? "").toLowerCase();
+        const row = msgEl.createDiv("ai-assistant-free-footer");
+        row.createEl("span", { text: "Answered by " + (labels[key] ?? (provider || "free model")), cls: "ai-assistant-free-label" });
+        row.createEl("span", { text: " · ", cls: "ai-assistant-free-sep" });
+        const btn = row.createEl("button", { text: "Ask Remy", cls: "ai-assistant-ask-remy",
+                                             attr: { "aria-label": "Send this question to Remy instead" } });
+        btn.addEventListener("click", () => {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            btn.setText("Sending…");
+            this.sendViaVault(text).then(() => btn.setText("Sent to Remy"))
+                .catch(() => { btn.disabled = false; btn.setText("Ask Remy"); });
+        });
+    }
+
     private async sendViaVault(text: string): Promise<void> {
         const vault   = this.app.vault;
         const { handshakeDir } = this.plugin.settings;
