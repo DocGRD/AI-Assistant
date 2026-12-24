@@ -1450,3 +1450,61 @@ sup.lm-comm-sup { margin-left: 1px; }
 .ai-assistant-free-footer .ai-assistant-ask-remy { background: none; border: none; box-shadow: none; padding: 0 2px; height: auto; min-height: 0; font-size: 11px; color: var(--text-muted); text-decoration: underline; cursor: pointer; }
 .ai-assistant-free-footer .ai-assistant-ask-remy:hover { color: var(--text-normal); }
 .ai-assistant-free-footer .ai-assistant-ask-remy[disabled] { text-decoration: none; cursor: default; opacity: 0.7; }
+/* ── Loremaster 1.10.75 — mobile sidebar simplifications (desktop unchanged) ── */
+.ai-assistant-more-btn { display: none; }
+.ai-assistant-status-dot { display: none; }
+
+.is-mobile .ai-assistant-container .ai-assistant-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 40px;
+  padding: 6px 10px;
+  font-size: 18px;
+  line-height: 1;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+/* 1. Send + one ⋯ menu on the composer row */
+.is-mobile .ai-assistant-btn-row { flex-wrap: nowrap; }
+.is-mobile .ai-assistant-btn-row .ai-assistant-actions-btn,
+.is-mobile .ai-assistant-btn-row .ai-assistant-selection-btn,
+.is-mobile .ai-assistant-btn-row .ai-assistant-attach-btn,
+.is-mobile .ai-assistant-btn-row .ai-assistant-clear-btn,
+.is-mobile .ai-assistant-btn-row .ai-assistant-refresh-btn { display: none; }
+.is-mobile .ai-assistant-btn-row .ai-assistant-send-btn { min-width: 0; }
+
+/* 2. Hide the connected status line; a small dot in the header shows the state */
+.is-mobile .ai-assistant-container.lm-status-online > .ai-assistant-status { display: none; }
+.is-mobile .ai-assistant-status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--text-faint);
+  flex: 0 0 auto;
+}
+.is-mobile .ai-assistant-status-dot.lm-dot-online { background-color: var(--color-green); }
+.is-mobile .ai-assistant-status-dot.lm-dot-offline { background-color: var(--color-orange); }
+
+/* 3. Approvals / Goals / Briefing bar only when something is pending */
+.is-mobile .ai-assistant-toolbar:not(.lm-has-pending) { display: none !important; }
+.is-mobile .ai-assistant-toolbar { margin: 4px 8px; }
+
+/* 4. Slim header: title + Live/Vault badge + status dot, and the gear */
+.is-mobile .ai-assistant-header { flex-wrap: nowrap; padding: 6px 12px; }
+.is-mobile .ai-assistant-head-right .ai-assistant-provider-bar { display: none; }
+
+/* 5. Related notes as a small chip instead of a full-width row */
+.is-mobile .ai-assistant-related { padding: 3px 12px; border-bottom: none; }
+.is-mobile .ai-assistant-related .ai-assistant-related-label { display: none; }
+.is-mobile .ai-assistant-related .ai-assistant-related-dropdown { font-size: 0; padding: 1px 8px; }
+.is-mobile .ai-assistant-related .ai-assistant-related-dropdown::after {
+  content: attr(data-mobile-label);
+  font-size: 11px;
+}

@@ -479,6 +479,11 @@ export class ChatView extends ItemView {
     private goalsBtn!: HTMLButtonElement;
     private briefingBtn!: HTMLButtonElement;
     private countTimer: number | null = null;
+    // 1.10.75 — mobile simplifications: status dot, ⋯ menu, pending counts for the mobile toolbar/menu.
+    private statusDotEl: HTMLElement | null = null;
+    private pendingApprovals = 0;
+    private pendingGoals     = 0;
+    private toolbarOnline    = false;
 
     constructor(leaf: WorkspaceLeaf, plugin: AIAssistantPlugin) {
         super(leaf);
@@ -522,6 +527,11 @@ export class ChatView extends ItemView {
         const headLeft = header.createDiv("ai-assistant-head-left");
         headLeft.createEl("span", { text: "Loremaster", cls: "ai-assistant-title" });
         this.modeEl = headLeft.createEl("span", { cls: "ai-assistant-mode" });
+        // 1.10.75 — small connection dot, shown only on mobile (CSS); replaces the hidden status line.
+        this.statusDotEl = headLeft.createEl("span", {
+            cls: "ai-assistant-status-dot",
+            attr: { "aria-label": "Connection status", title: "Connecting..." },
+        });
 
         const headRight = header.createDiv("ai-assistant-head-right");
         this.providerEl = headRight.createDiv("ai-assistant-provider-bar");
@@ -627,6 +637,92 @@ export class ChatView extends ItemView {
             attr: { title: "Refresh status" },
         });
         refreshBtn.addEventListener("click", () => this.loadStatus());
+
+        // 1.10.75 — mobile only (CSS hides it on desktop): one ⋯ menu holding every control
+        // that the compact phone layout moves out of the header, toolbar and button row.
+        const moreBtn = btnRow.createEl("button", {
+            text: "⋯",
+            cls:  "ai-assistant-more-btn",
+            attr: { "aria-label": "More options", title: "More options" },
+        });
+        moreBtn.addEventListener("click", (evt) => this.openMobileMoreMenu(evt, moreBtn));
+    }
+
+    /** 1.10.75 — the phone ⋯ menu: composer actions, Actions ▾ items, Approvals/Goals/Briefing,
+     *  related notes, provider and Private. Desktop layout is unchanged; this button is mobile-only. */
+    private openMobileMoreMenu(evt: MouseEvent, anchor: HTMLElement): void {
+        const menu = new Menu();
+        menu.addItem((i) => i.setTitle("Actions").setIcon("zap").onClick(() => this.openActionsMenu(evt)));
+        menu.addItem((i) => i.setTitle("+ Note (add a note as context)").setIcon("file-plus")
+            .onClick(() => this.openNotePicker()));
+        menu.addItem((i) => i.setTitle("+ Selection (attach selected text)").setIcon("text-select")
+            .onClick(() => this.captureSelection()));
+        menu.addItem((i) => i.setTitle("Attach a file (document or image)").setIcon("paperclip")
+            .onClick(() => this.openAttachPicker()));
+        menu.addSeparator();
+        if (this.relatedPaths.length) {
+            menu.addItem((i) => i.setTitle(`Related notes (${this.relatedPaths.length}) — add to context`)
+                .setIcon("link").onClick(() => this.openRelatedMenu(evt)));
+        }
+        if (this.toolbarOnline) {
+            menu.addItem((i) => i.setTitle(this.pendingApprovals ? `Approvals (${this.pendingApprovals})` : "Approvals")
+                .setIcon("inbox").onClick(() => void this.plugin.openApprovals("approvals")));
+            menu.addItem((i) => i.setTitle(this.pendingGoals ? `Goals (${this.pendingGoals})` : "Goals")
+                .setIcon("target").onClick(() => void this.plugin.openApprovals("goals")));
+        }
+        menu.addItem((i) => i.setTitle("Today's briefing").setIcon("newspaper").onClick(() => {
+            const date = new Date().toISOString().slice(0, 10);
+            void this.app.workspace.openLinkText(`AI/Briefings/${date}.md`, "", false);
+        }));
+        menu.addSeparator();
+        if (this.serviceOnline) {
+            for (const key of this.availableProviders) {
+                menu.addItem((i) => i.setTitle(`Provider: ${this.providerLabel(key)}`)
+                    .setChecked(key === this.selectedProvider)
+                    .onClick(() => {
+                        this.selectedProvider = key;
+                        this.buildProviderBar();
+                        this.updateInputPlaceholder();
+                    }));
+            }
+            menu.addSeparator();
+        }
+        menu.addItem((i) => i.setTitle("Private (only providers that don't train on data)")
+            .setIcon(this.isPrivate ? "lock" : "unlock").setChecked(this.isPrivate)
+            .onClick(() => {
+                this.isPrivate = !this.isPrivate;
+                if (!this.isPrivate) this.allowWebuiOnPrivate = false;
+                this.buildProviderBar();
+                this.updateInputPlaceholder();
+            }));
+        menu.addSeparator();
+        menu.addItem((i) => i.setTitle("Refresh status").setIcon("refresh-cw").onClick(() => void this.loadStatus()));
+        menu.addItem((i) => i.setTitle("Clear chat").setIcon("trash").onClick(() => this.clearMessages()));
+        menu.addItem((i) => i.setTitle("Settings").setIcon("settings").onClick(() => this.openSettings()));
+        const r = anchor.getBoundingClientRect();
+        menu.showAtPosition({ x: r.right, y: r.top }, document);
+    }
+
+    /** 1.10.75 — mobile status dot + CSS state classes (desktop look unchanged). */
+    private updateStatusDot(): void {
+        const online = this.statusEl?.classList.contains("ai-assistant-status-online") ?? false;
+        const text = this.statusEl?.getText() ?? "";
+        const container = this.statusEl?.parentElement;
+        if (container) {
+            container.toggleClass("lm-status-online", online);
+            container.toggleClass("lm-status-offline", !online);
+        }
+        if (this.statusDotEl) {
+            this.statusDotEl.className = "ai-assistant-status-dot " +
+                (online ? "lm-dot-online" : text.startsWith("Connecting") ? "lm-dot-connecting" : "lm-dot-offline");
+            this.statusDotEl.setAttribute("title", text || "Connecting...");
+            this.statusDotEl.setAttribute("aria-label", text || "Connecting...");
+        }
+    }
+
+    private updateMobileToolbar(): void {
+        if (!this.toolbarEl) return;
+        this.toolbarEl.toggleClass("lm-has-pending", this.pendingApprovals > 0 || this.pendingGoals > 0);
     }
 
     /** Human label for a provider key. Composite keys ("groq:model") show "Groq · model". */
@@ -766,6 +862,7 @@ export class ChatView extends ItemView {
             this.statusEl.setText(`✓ Connected — ${provider.toUpperCase()} — ${data.message_count} messages`);
             this.statusEl.className = "ai-assistant-status ai-assistant-status-online";
             this.serviceOnline      = true;
+            this.updateStatusDot();
             // Registry-driven: rebuild the provider dropdown from the live service list.
             if (data.providers) this.updateAvailableProviders(data.providers);
             this.setConnectMode("http");
@@ -773,6 +870,7 @@ export class ChatView extends ItemView {
             this.statusEl.setText("⚡ Service offline — vault mode active");
             this.statusEl.className = "ai-assistant-status ai-assistant-status-offline";
             this.serviceOnline      = false;
+            this.updateStatusDot();
             this.setConnectMode("vault");
         }
     }
@@ -988,6 +1086,7 @@ export class ChatView extends ItemView {
             if (data.status === "remy_escalated") {
                 this.statusEl.setText("Sent to Remy…");
                 this.statusEl.className = "ai-assistant-status ai-assistant-status-online";
+                this.updateStatusDot();
                 await this.sendViaVault(text);
                 return;
             }
@@ -997,6 +1096,7 @@ export class ChatView extends ItemView {
             if (data.sources && data.sources.length) this.renderSources(data.sources, data.source_kinds);
             const provider = data.actual_provider ?? data.provider_used;
             this.statusEl.setText(`✓ ${provider.toUpperCase()} — ${data.timestamp}`);
+            this.updateStatusDot();
 
         } catch (err: unknown) {
             const info = this.describeChatError(err, Date.now() - startedAt);
@@ -1011,6 +1111,7 @@ export class ChatView extends ItemView {
                 await this.appendErrorMessage(info.title, info.detail, info.hint);
                 this.statusEl.setText("⚠ Last request failed — see the message above.");
                 this.statusEl.className = "ai-assistant-status ai-assistant-status-offline";
+                this.updateStatusDot();
             }
         }
     }
@@ -1618,6 +1719,8 @@ export class ChatView extends ItemView {
             attr: { title: "Pick related notes to add to this conversation's context" },
         });
         btn.addEventListener("click", (evt) => this.openRelatedMenu(evt));
+        // 1.10.75 — mobile: the same button is shown as a small chip (CSS hides the label span).
+        btn.setAttribute("data-mobile-label", `🔗 Related (${paths.length})`);
     }
 
     /** Dropdown of related notes; clicking one toggles it in/out of context (@mentions).
@@ -1655,10 +1758,18 @@ export class ChatView extends ItemView {
             const goals = (await gl.json() as { goals: Goal[] }).goals ?? [];
             const active = goals.filter(g => g.status === "running" || g.status === "paused").length;
             this.toolbarEl.style.display = "flex";
+            this.pendingApprovals = approvals.length;
+            this.pendingGoals     = active;
+            this.toolbarOnline    = true;
+            this.updateMobileToolbar();
             this.approvalsBtn.setText(approvals.length ? `📥 Approvals (${approvals.length})` : "📥 Approvals");
             this.goalsBtn.setText(active ? `🎯 Goals (${active})` : "🎯 Goals");
         } catch {
             this.toolbarEl.style.display = "none";
+            this.pendingApprovals = 0;
+            this.pendingGoals     = 0;
+            this.toolbarOnline    = false;
+            this.updateMobileToolbar();
         }
     }
 
